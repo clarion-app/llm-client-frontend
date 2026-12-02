@@ -43,7 +43,7 @@ vi.mock('@clarion-app/frontend-base', () => ({
 
 const { RunProgressPanel } = await import('./RunProgressPanel');
 
-function progress(overrides: Partial<RunProgress> = {}): RunProgress {
+function progress(overrides: Record<string, unknown> = {}): RunProgress {
   return {
     run_id: 'run-1',
     state: 'working',
@@ -208,5 +208,112 @@ describe('RunProgressPanel', () => {
     renderPanel('run-other');
 
     expect(await panelText()).toContain('stage 3 of 5');
+  });
+});
+
+/**
+ * A single long action: the panel shows how long it has been running and when
+ * it last showed a sign of life, and says so plainly when it has gone quiet
+ * (never as a failure). "Now" is fixed so the durations are exact.
+ */
+describe('RunProgressPanel — a long single action', () => {
+  const NOW = '2026-10-12T10:30:41.000Z';
+
+  beforeEach(() => {
+    cleanup();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(NOW));
+    mockProgress = progress();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  function runningAction(extra: Record<string, unknown> = {}): RunProgress {
+    return progress({
+      activity: {
+        kind: 'running_tool',
+        label: 'codingWorkspace.runCommand',
+        started_at: '2026-10-12T10:10:41.000000Z',
+        last_alive_at: '2026-10-12T10:30:21.000000Z',
+        silent_since: null,
+        ...extra,
+      },
+    });
+  }
+
+  it('shows "Running for" the time since the action began', async () => {
+    mockProgress = runningAction();
+    renderPanel();
+
+    const text = await panelText();
+
+    expect(text).toMatch(/running for\s*20m 00s/i);
+  });
+
+  it('shows "Last sign of activity" as how long ago the action last showed one', async () => {
+    mockProgress = runningAction();
+    renderPanel();
+
+    const text = await panelText();
+
+    expect(text).toMatch(/last sign of activity\s*[^]*\bago\b/i);
+    expect(text).toMatch(/last sign of activity\s*(20s|20 s|20 seconds)/i);
+    expect(text).not.toMatch(/none yet/i);
+  });
+
+  it('says "none yet" when the action has not shown a sign of life', async () => {
+    mockProgress = runningAction({ last_alive_at: null });
+    renderPanel();
+
+    const text = await panelText();
+
+    expect(text).toMatch(/last sign of activity\s*none yet/i);
+  });
+
+  it('says "No sign of activity since" in place of the normal activity wording once the action has gone quiet', async () => {
+    mockProgress = runningAction({ last_alive_at: '2026-10-12T10:26:41.000000Z', silent_since: '2026-10-12T10:26:41.000000Z' });
+    renderPanel();
+
+    const text = await panelText();
+
+    expect(text).toMatch(/no sign of activity since\s+\S+/i);
+    expect(text).not.toContain('running codingWorkspace.runCommand');
+    expect(text).not.toMatch(/failed|interrupted|error|stopped/i);
+    expect(text).toMatch(/working/i);
+  });
+
+  it('keeps the normal activity wording while the action is alive', async () => {
+    mockProgress = runningAction();
+    renderPanel();
+
+    const text = await panelText();
+
+    expect(text).toContain('running codingWorkspace.runCommand');
+    expect(text).not.toMatch(/no sign of activity since/i);
+  });
+
+  it('renders a payload without the new keys exactly as before', async () => {
+    mockProgress = progress();
+    renderPanel();
+
+    const text = await panelText();
+
+    expect(text).toContain('running codingWorkspace.writeFile');
+    expect(text).not.toMatch(/running for/i);
+    expect(text).not.toMatch(/last sign of activity/i);
+    expect(text).not.toMatch(/none yet/i);
+    expect(text).not.toMatch(/no sign of activity/i);
+  });
+
+  it('shows no percent sign for a long action', async () => {
+    mockProgress = runningAction({ silent_since: '2026-10-12T10:26:41.000000Z' });
+    renderPanel();
+
+    await panelText();
+
+    expect(screen.getByTestId('run-progress-panel').innerHTML).not.toMatch(/%|percent/i);
   });
 });

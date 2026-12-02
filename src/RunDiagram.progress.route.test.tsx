@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -32,6 +32,8 @@ vi.mock('./config', () => ({
 
 let requested: string[] = [];
 let progressFails = false;
+/** Replaces keys of the progress answer for a case (the default answer is the one every earlier case reads). */
+let progressOverride: Record<string, unknown> = {};
 
 vi.mock('@clarion-app/frontend-base', () => ({
   createBackendConfig: () => ({
@@ -62,6 +64,7 @@ vi.mock('@clarion-app/frontend-base', () => ({
           resume_count: 1,
           interrupted_at: null,
           next_attempt_at: null,
+          ...progressOverride,
         },
       };
     }
@@ -132,6 +135,7 @@ describe('RunDiagram — progress panel and resume timeline, through the declare
   beforeEach(() => {
     requested = [];
     progressFails = false;
+    progressOverride = {};
   });
 
   it('shows the panel and the timeline of the run named by the :id route param, with no props', async () => {
@@ -172,5 +176,75 @@ describe('RunDiagram — progress panel and resume timeline, through the declare
 
     expect(await screen.findByTestId('run-step-step-of-run-from-route')).toBeInTheDocument();
     expect(screen.queryByTestId('run-diagram-not-available')).not.toBeInTheDocument();
+  });
+});
+
+describe('RunDiagram — a long single action, through the declared route', () => {
+  beforeEach(() => {
+    requested = [];
+    progressFails = false;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-12T10:30:41.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    progressOverride = {};
+  });
+
+  it('shows how long the action has run and its last sign of activity', async () => {
+    progressOverride = {
+      activity: {
+        kind: 'running_tool',
+        label: 'codingWorkspace.runCommand',
+        started_at: '2026-10-12T10:10:41.000000Z',
+        last_alive_at: '2026-10-12T10:30:21.000000Z',
+        silent_since: null,
+      },
+    };
+    renderManifestRoute('/clarion-app/llm-client/runs/run-from-route');
+
+    const panel = await screen.findByTestId('run-progress-panel');
+    await waitFor(() => expect(panel).toHaveTextContent(/running for\s*20m 00s/i));
+    expect(panel).toHaveTextContent(/last sign of activity\s*[^]*\bago\b/i);
+    expect(panel).toHaveTextContent('running codingWorkspace.runCommand');
+  });
+
+  it('says there is no sign of activity since a time, instead of the normal wording, once the action is silent', async () => {
+    progressOverride = {
+      activity: {
+        kind: 'running_tool',
+        label: 'codingWorkspace.runCommand',
+        started_at: '2026-10-12T10:10:41.000000Z',
+        last_alive_at: '2026-10-12T10:26:41.000000Z',
+        silent_since: '2026-10-12T10:26:41.000000Z',
+      },
+    };
+    renderManifestRoute('/clarion-app/llm-client/runs/run-from-route');
+
+    const panel = await screen.findByTestId('run-progress-panel');
+    await waitFor(() => expect(panel).toHaveTextContent(/no sign of activity since\s+\S+/i));
+    expect(panel).not.toHaveTextContent('running codingWorkspace.runCommand');
+  });
+
+  it('shows no percent sign anywhere in the panel for an unstructured task (SC-007)', async () => {
+    progressOverride = {
+      structure: null,
+      remaining: 'unknown',
+      activity: {
+        kind: 'running_tool',
+        label: 'codingWorkspace.runCommand',
+        started_at: '2026-10-12T10:10:41.000000Z',
+        last_alive_at: '2026-10-12T10:30:21.000000Z',
+        silent_since: null,
+      },
+    };
+    renderManifestRoute('/clarion-app/llm-client/runs/run-from-route');
+
+    const panel = await screen.findByTestId('run-progress-panel');
+    await waitFor(() => expect(panel).toHaveTextContent(/running for/i));
+    expect(panel).toHaveTextContent('Remaining work: unknown');
+    expect(panel.textContent ?? '').not.toContain('%');
+    expect(panel.innerHTML).not.toMatch(/%|percent/i);
   });
 });

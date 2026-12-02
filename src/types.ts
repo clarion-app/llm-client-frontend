@@ -302,7 +302,22 @@ export type RunActivityKind =
 export interface RunProgress {
   run_id: string;
   state: RunProgressState;
-  activity: { kind: RunActivityKind; label?: string };
+  activity: {
+    kind: RunActivityKind;
+    label?: string;
+    /** When the action in flight began. Absent when the call has no recorded start. */
+    started_at?: string;
+    /** The action's last sign of life; null when it has shown none yet. */
+    last_alive_at?: string | null;
+    /** Set once the action has been silent past the threshold; never an interruption. */
+    silent_since?: string | null;
+  };
+  /** Why a task waiting on you is waiting (e.g. a question, a confirmation, a budget ceiling). */
+  waiting_on?: string | null;
+  /** The recorded reason a task ended; absent or null while it is live. */
+  end_detail?: string | null;
+  /** When the task ended; null while it is live. */
+  ended_at?: string | null;
   steps_completed: number;
   /** Present only when the task's structure is known. */
   structure: { kind: 'stages' | 'parts' | 'helpers'; completed: number; total: number; label: string } | null;

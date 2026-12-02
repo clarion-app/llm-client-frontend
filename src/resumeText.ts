@@ -86,6 +86,33 @@ export function activityText(activity: RunProgress['activity']): string | null {
   }
 }
 
+/** How long ago a moment was, in whole units ("20s ago"); empty when there is no usable moment. */
+export function formatAgo(iso: string | null | undefined, now: number = Date.now()): string {
+  if (!iso) return '';
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return '';
+  return `${formatDuration(Math.max(0, now - then))} ago`;
+}
+
+/** The two rows an action in flight adds: how long it has run and its last sign of life. Empty when the call has no recorded start. */
+export function livenessRows(activity: RunProgress['activity'], now: number = Date.now()): [string, string][] {
+  if (!activity.started_at) return [];
+  const started = new Date(activity.started_at).getTime();
+  if (Number.isNaN(started)) return [];
+  const rows: [string, string][] = [
+    [activity.kind === 'running_tool' ? 'Running for' : 'Waiting for', formatDuration(Math.max(0, now - started))],
+  ];
+  rows.push(['Last sign of activity', formatAgo(activity.last_alive_at, now) || 'none yet']);
+  return rows;
+}
+
+/** The activity line once the action has gone quiet: plain words, never a failure. Null while it shows signs of life. */
+export function silenceText(activity: RunProgress['activity']): string | null {
+  if (!activity.silent_since) return null;
+  const at = formatTime(activity.silent_since);
+  return at ? `No sign of activity since ${at}` : null;
+}
+
 /** The badge a run row shows for an interrupted, resuming or retry-waiting task; null for every other state. */
 export function resumeBadgeText(state: string | null | undefined): string | null {
   switch (state) {

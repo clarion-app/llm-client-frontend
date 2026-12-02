@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useGetRunProgressQuery } from './runApi';
-import { POLLED_STATES, activityText, formatDateTime, formatDuration, stateText } from './resumeText';
+import { POLLED_STATES, activityText, formatDateTime, formatDuration, livenessRows, silenceText, stateText } from './resumeText';
 
 /**
  * The progress panel at the top of a run's diagram: the task's state in plain
@@ -35,7 +35,7 @@ export function RunProgressPanel({ runId }: { runId: string }): React.ReactEleme
 
   if (!readable) return null;
 
-  const activity = activityText(data.activity);
+  const activity = silenceText(data.activity) ?? activityText(data.activity);
   const rows: [string, string][] = [['Steps completed', String(data.steps_completed)]];
   if (data.allowance) {
     rows.push([data.allowance.label, `${data.allowance.steps_used} of ${data.allowance.max_steps}`]);
@@ -43,6 +43,7 @@ export function RunProgressPanel({ runId }: { runId: string }): React.ReactEleme
   if (data.elapsed_ms !== null) rows.push(['Elapsed', formatDuration(data.elapsed_ms)]);
   if (data.last_progress_at) rows.push(['Last progress', formatDateTime(data.last_progress_at)]);
   rows.push(['Resumes', String(data.resume_count)]);
+  rows.push(...livenessRows(data.activity));
 
   return (
     <div data-testid="run-progress-panel" className="run-progress-panel border border-gray-200 rounded p-3 mb-3">
