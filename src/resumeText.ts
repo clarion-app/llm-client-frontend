@@ -41,7 +41,7 @@ export function formatDuration(ms: number | null | undefined): string {
 export const POLLED_STATES: readonly RunProgressState[] = ['working', 'resuming', 'waiting_provider_retry'];
 
 /** The state in words, with the time that matters for it. */
-export function stateText(progress: Pick<RunProgress, 'state' | 'interrupted_at' | 'next_attempt_at'>): string {
+export function stateText(progress: Pick<RunProgress, 'state' | 'interrupted_at' | 'next_attempt_at'> & Partial<Pick<RunProgress, 'waiting_on' | 'end_detail'>>): string {
   switch (progress.state) {
     case 'working':
       return 'Working';
@@ -56,13 +56,31 @@ export function stateText(progress: Pick<RunProgress, 'state' | 'interrupted_at'
       return `waiting to retry the model provider${at ? ` (next attempt at ${at})` : ''}`;
     }
     case 'waiting_on_user':
-      return 'Waiting for you';
+      switch (progress.waiting_on) {
+        case 'question':
+          return 'Waiting for your answer';
+        case 'question_stopped':
+          return 'Stopped \u2014 waiting for your answer';
+        case 'confirmation':
+          return 'Waiting for your confirmation';
+        case 'budget_ceiling':
+          return "Waiting for your decision on this task's limits";
+        default:
+          return 'Waiting for you';
+      }
     case 'finished':
       return 'Finished';
     case 'failed':
       return 'Failed';
     case 'cancelled':
-      return 'Cancelled';
+      switch (progress.end_detail) {
+        case 'user_stopped':
+          return 'Stopped by you';
+        case 'budget_stopped':
+          return "Stopped at this task's limits";
+        default:
+          return 'Stopped \u2014 the task was cancelled';
+      }
     default:
       return 'Working';
   }

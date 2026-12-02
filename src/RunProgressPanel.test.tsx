@@ -317,3 +317,81 @@ describe('RunProgressPanel — a long single action', () => {
     expect(screen.getByTestId('run-progress-panel').innerHTML).not.toMatch(/%|percent/i);
   });
 });
+
+/**
+ * Telling every state apart (US5): what a task waiting on the user waits for
+ * refines the state line, and a stopped task says whether the user or its
+ * limits stopped it. The wording is the messaging status's own (the headline
+ * on line 1 of the status message), so the two surfaces read alike, and none
+ * of it reads as "working".
+ */
+describe('RunProgressPanel — waiting for you, and how a task was stopped', () => {
+  beforeEach(() => {
+    cleanup();
+    mockProgress = progress();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  /** The state line: the first thing in the panel. */
+  async function stateLine(): Promise<string> {
+    const panel = await screen.findByTestId('run-progress-panel');
+    await waitFor(() => expect(panel.textContent ?? '').toMatch(/steps completed/i));
+    return (panel.firstElementChild?.textContent ?? '').trim();
+  }
+
+  const WAITING: [string, string][] = [
+    ['question', 'Waiting for your answer'],
+    ['question_stopped', 'Stopped \u2014 waiting for your answer'],
+    ['confirmation', 'Waiting for your confirmation'],
+    ['budget_ceiling', "Waiting for your decision on this task's limits"],
+  ];
+
+  it.each(WAITING)('says what a task waiting on %s waits for', async (waitingOn, words) => {
+    mockProgress = progress({ state: 'waiting_on_user', waiting_on: waitingOn, activity: { kind: 'between_steps' } });
+    renderPanel();
+
+    expect((await stateLine()).toLowerCase()).toBe(words.toLowerCase());
+  });
+
+  it.each([
+    ['user_stopped', 'Stopped by you'],
+    ['budget_stopped', "Stopped at this task's limits"],
+  ])('says a task that ended with %s was stopped in those words', async (endDetail, words) => {
+    mockProgress = progress({ state: 'cancelled', end_detail: endDetail, activity: { kind: 'none' } });
+    renderPanel();
+
+    expect((await stateLine()).toLowerCase()).toBe(words.toLowerCase());
+  });
+
+  it('gives every one of these states a line of its own, none of them the working line', async () => {
+    const lines: string[] = [];
+    const cases: Record<string, unknown>[] = [
+      { state: 'working' },
+      ...WAITING.map(([waiting_on]) => ({ state: 'waiting_on_user', waiting_on })),
+      { state: 'cancelled', end_detail: 'user_stopped' },
+      { state: 'cancelled', end_detail: 'budget_stopped' },
+    ];
+    for (const overrides of cases) {
+      cleanup();
+      mockProgress = progress({ activity: { kind: 'none' }, ...overrides });
+      renderPanel();
+      lines.push((await stateLine()).toLowerCase());
+    }
+
+    expect(new Set(lines).size).toBe(lines.length);
+    for (const line of lines.slice(1)) {
+      expect(line).not.toMatch(/^working/);
+    }
+  });
+
+  it('never shows the raw detail names', async () => {
+    mockProgress = progress({ state: 'waiting_on_user', waiting_on: 'budget_ceiling', activity: { kind: 'between_steps' } });
+    renderPanel();
+
+    const text = (await panelText()).toLowerCase();
+    expect(text).not.toMatch(/budget_ceiling|question_stopped|user_stopped|budget_stopped/);
+  });
+});

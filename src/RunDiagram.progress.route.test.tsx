@@ -248,3 +248,37 @@ describe('RunDiagram — a long single action, through the declared route', () =
     expect(panel.innerHTML).not.toMatch(/%|percent/i);
   });
 });
+
+describe('RunDiagram — waiting and stopped states, through the declared route', () => {
+  beforeEach(() => {
+    requested = [];
+    progressFails = false;
+  });
+
+  afterEach(() => {
+    progressOverride = {};
+  });
+
+  async function stateLineOfRoute(): Promise<string> {
+    const panel = await screen.findByTestId('run-progress-panel');
+    await waitFor(() => expect(panel).toHaveTextContent(/steps completed/i));
+    return (panel.firstElementChild?.textContent ?? '').trim().toLowerCase();
+  }
+
+  it.each([
+    [{ state: 'waiting_on_user', waiting_on: 'question' }, 'waiting for your answer'],
+    [{ state: 'waiting_on_user', waiting_on: 'question_stopped' }, 'stopped \u2014 waiting for your answer'],
+    [{ state: 'waiting_on_user', waiting_on: 'confirmation' }, 'waiting for your confirmation'],
+    [{ state: 'waiting_on_user', waiting_on: 'budget_ceiling' }, "waiting for your decision on this task's limits"],
+    [{ state: 'cancelled', end_detail: 'user_stopped' }, 'stopped by you'],
+    [{ state: 'cancelled', end_detail: 'budget_stopped' }, "stopped at this task's limits"],
+  ])('shows %j as "%s", not as working', async (override, words) => {
+    progressOverride = { activity: { kind: 'none' }, ...override };
+    renderManifestRoute('/clarion-app/llm-client/runs/run-from-route');
+
+    const line = await stateLineOfRoute();
+
+    expect(line).toBe(words);
+    expect(line).not.toMatch(/^working/);
+  });
+});
