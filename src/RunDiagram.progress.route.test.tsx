@@ -247,6 +247,26 @@ describe('RunDiagram — a long single action, through the declared route', () =
     expect(panel.textContent ?? '').not.toContain('%');
     expect(panel.innerHTML).not.toMatch(/%|percent/i);
   });
+
+  it('shows no percent sign anywhere in the panel for a structured task either (SC-007)', async () => {
+    progressOverride = {
+      structure: { kind: 'stages', completed: 2, total: 5, label: 'stage 3 of 5' },
+      remaining: null,
+      activity: {
+        kind: 'running_tool',
+        label: 'codingWorkspace.runCommand',
+        started_at: '2026-10-12T10:10:41.000000Z',
+        last_alive_at: '2026-10-12T10:30:21.000000Z',
+        silent_since: null,
+      },
+    };
+    renderManifestRoute('/clarion-app/llm-client/runs/run-from-route');
+
+    const panel = await screen.findByTestId('run-progress-panel');
+    await waitFor(() => expect(panel).toHaveTextContent('stage 3 of 5'));
+    expect(panel.textContent ?? '').not.toContain('%');
+    expect(panel.innerHTML).not.toMatch(/%|percent/i);
+  });
 });
 
 describe('RunDiagram — waiting and stopped states, through the declared route', () => {
